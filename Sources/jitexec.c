@@ -1,10 +1,14 @@
 #include "jitexec.h"
 
 #include <sys/mman.h>
-#include <pthread.h>
+#include <dlfcn.h>
 #include <libkern/OSCacheControl.h>
 #include <string.h>
 #include <stdint.h>
+
+// pthread_jit_write_protect_np is marked unavailable on iOS in the public SDK,
+// but the symbol exists at runtime when JIT is active. Resolve it dynamically.
+typedef void (*jit_wp_t)(int);
 
 // Hand-assembled ARM64:
 //   add w0, w0, w1   -> 0x0B010000   (w0 = a + b)
@@ -20,17 +24,20 @@ int jit_run_add(int a, int b, int *method) {
 
     // Path 1: MAP_JIT. The sanctioned Apple route. Needs the JIT entitlement
     // or an active debugger (your LiveContainer JIT provides this).
-    void *mem = mmap(NULL, len, PROT_READ | PROT_WRITE | PROT_EXEC,
-                     MAP_PRIVATE | MAP_ANON | MAP_JIT, -1, 0);
-    if (mem != MAP_FAILED) {
-        pthread_jit_write_protect_np(0);              // region writable
-        memcpy(mem, kCode, sizeof(kCode));
-        pthread_jit_write_protect_np(1);              // region executable
-        sys_icache_invalidate(mem, sizeof(kCode));
-        int r = ((add_fn)mem)(a, b);
-        munmap(mem, len);
-        if (method) *method = 1;
-        return r;
+    jit_wp_t jit_wp = (jit_wp_t)dlsym(RTLD_DEFAULT, "pthread_jit_write_protect_np");
+    if (jit_wp) {
+        void *mem = mmap(NULL, len, PROT_READ | PROT_WRITE | PROT_EXEC,
+                         MAP_PRIVATE | MAP_ANON | MAP_JIT, -1, 0);
+        if (mem != MAP_FAILED) {
+            jit_wp(0);                                // region writable
+            memcpy(mem, kCode, sizeof(kCode));
+            jit_wp(1);                                // region executable
+            sys_icache_invalidate(mem, sizeof(kCode));
+            int r = ((add_fn)mem)(a, b);
+            munmap(mem, len);
+            if (method) *method = 1;
+            return r;
+        }
     }
 
     // Path 2: plain RWX. Works when the process already has dynamic
