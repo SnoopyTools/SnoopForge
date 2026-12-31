@@ -20,14 +20,15 @@ typedef int (*add_fn)(int, int);
 
 int jit_run_add(int a, int b, int *method) {
     const size_t len = 4096;
+    void *mem;
     if (method) *method = 0;
 
     // Path 1: MAP_JIT. The sanctioned Apple route. Needs the JIT entitlement
     // or an active debugger (your LiveContainer JIT provides this).
     jit_wp_t jit_wp = (jit_wp_t)dlsym(RTLD_DEFAULT, "pthread_jit_write_protect_np");
     if (jit_wp) {
-        void *mem = mmap(NULL, len, PROT_READ | PROT_WRITE | PROT_EXEC,
-                         MAP_PRIVATE | MAP_ANON | MAP_JIT, -1, 0);
+        mem = mmap(NULL, len, PROT_READ | PROT_WRITE | PROT_EXEC,
+                   MAP_PRIVATE | MAP_ANON | MAP_JIT, -1, 0);
         if (mem != MAP_FAILED) {
             jit_wp(0);                                // region writable
             memcpy(mem, kCode, sizeof(kCode));
