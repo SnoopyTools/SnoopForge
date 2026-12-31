@@ -1,0 +1,49 @@
+name: Build
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build (unsigned, device SDK, no simulator)
+        run: |
+          xcodebuild \
+            -project SnoopForge.xcodeproj \
+            -scheme SnoopForge \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            clean build
+
+      - name: Package unsigned IPA
+        run: |
+          APP_DIR="build/Build/Products/Release-iphoneos"
+          mkdir -p "$APP_DIR/Payload"
+          cp -R "$APP_DIR/SnoopForge.app" "$APP_DIR/Payload/"
+          mkdir -p dist
+          (cd "$APP_DIR" && zip -qry - Payload) > dist/SnoopForge.ipa
+          ls -lh dist
+
+      - name: Publish to Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: SnoopForge build ${{ github.run_number }}
+          files: dist/SnoopForge.ipa
