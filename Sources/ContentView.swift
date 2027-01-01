@@ -4,8 +4,8 @@ struct ContentView: View {
     @State private var a = 20
     @State private var b = 22
     @State private var result = "—"
-    @State private var method = ""
-    @State private var methodOK = false
+    @State private var winningPath = 0
+    @State private var report = ""
 
     var body: some View {
         NavigationStack {
@@ -25,27 +25,26 @@ struct ContentView: View {
                     LabeledContent("Result") {
                         Text(result)
                             .font(.title3.monospacedDigit().bold())
-                            .foregroundStyle(result == "\(a + b)" ? .green : .primary)
+                            .foregroundStyle(
+                                winningPath > 0 && result == "\(a + b)" ? .green : .primary
+                            )
                     }
+                }
 
-                    if !method.isEmpty {
-                        LabeledContent("JIT path") {
-                            Text(method)
-                                .font(.footnote)
-                                .foregroundStyle(methodOK ? .green : .red)
-                        }
+                if !report.isEmpty {
+                    Section("Diagnostic log") {
+                        Text(report)
+                            .font(.system(.footnote, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
 
                 Section {
                     Text("""
-                    Stage 0. This writes two ARM64 instructions \
-                    (add w0, w0, w1 / ret) into fresh memory at runtime, \
-                    marks it executable, and jumps into it.
-
-                    If Result turns green and equals a + b, your phone just \
-                    ran code that did not exist when the app was built — the \
-                    foundation for on-device compiling and live hot-swap.
+                    Each path is fault-guarded: if it crashes, it's caught and \
+                    logged instead of taking the app down. Tell me which path \
+                    (if any) says "executed OK" and I'll wire the compiler to it.
                     """)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -56,15 +55,12 @@ struct ContentView: View {
     }
 
     private func run() {
-        var m: Int32 = 0
-        let r = jit_run_add(Int32(a), Int32(b), &m)
+        var method: Int32 = 0
+        var buf = [CChar](repeating: 0, count: 2048)
+        let r = jit_run_add(Int32(a), Int32(b), &method, &buf, 2048)
         result = "\(r)"
-        switch m {
-        case 1: method = "MAP_JIT + write-protect toggle"; methodOK = true
-        case 2: method = "RWX mmap"; methodOK = true
-        case 3: method = "mmap RW → mprotect RX"; methodOK = true
-        default: method = "failed — JIT not available"; methodOK = false
-        }
+        winningPath = Int(method)
+        report = String(cString: buf)
     }
 }
 
