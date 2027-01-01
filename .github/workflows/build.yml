@@ -17,6 +17,23 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
+      - name: Build libtcc1.a (arm64 iOS runtime)
+        run: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          mkdir -p build-rt Sources/Resources
+          for f in Sources/tinycc-rt/*.c Sources/tinycc-rt/*.S; do
+            [ -e "$f" ] || continue
+            obj="build-rt/$(basename "$f").o"
+            if xcrun --sdk iphoneos clang -target arm64-apple-ios16.0 -isysroot "$SDK" \
+                 -DTCC_TARGET_ARM64 -DTCC_TARGET_MACHO -w -c "$f" -o "$obj" 2>/dev/null; then
+              echo "built $(basename "$f")"
+            else
+              echo "skipped $(basename "$f")"
+            fi
+          done
+          xcrun --sdk iphoneos ar rcs Sources/Resources/libtcc1.a build-rt/*.o
+          echo "libtcc1.a contents:"; xcrun ar t Sources/Resources/libtcc1.a
+
       - name: Generate Xcode project
         run: xcodegen generate
 

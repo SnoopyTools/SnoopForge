@@ -1,0 +1,4 @@
+build/
+build-rt/
+*.xcodeproj
+Sources/Resources/libtcc1.a

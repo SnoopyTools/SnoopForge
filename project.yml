@@ -10,6 +10,8 @@ settings:
   base:
     SWIFT_OBJC_BRIDGING_HEADER: Sources/SnoopForge-Bridging-Header.h
     SWIFT_VERSION: "5.0"
+    HEADER_SEARCH_PATHS: $(SRCROOT)/Sources/tinycc
+    GCC_WARN_INHIBIT_ALL_WARNINGS: "YES"
     CODE_SIGNING_REQUIRED: "NO"
     CODE_SIGNING_ALLOWED: "NO"
     TARGETED_DEVICE_FAMILY: "1,2"
@@ -19,12 +21,25 @@ targets:
     type: application
     platform: iOS
     sources:
-      - path: Sources
+      - path: Sources/SnoopForgeApp.swift
+      - path: Sources/ContentView.swift
+      - path: Sources/jitexec.c
+      - path: Sources/jitexec.h
+      - path: Sources/snoopcc.c
+      - path: Sources/snoopcc.h
+      - path: Sources/SnoopForge-Bridging-Header.h
+      - path: Sources/tinycc
+        excludes:
+          - "*.c"
+      - path: Sources/tinycc/libtcc.c
+        compilerFlags: "-w -DONE_SOURCE=1"
+      - path: Sources/Resources
+        buildPhase: resources
     info:
       path: Sources/Info.plist
       properties:
         CFBundleDisplayName: SnoopForge
-        CFBundleShortVersionString: "0.1.0"
+        CFBundleShortVersionString: "0.2.0"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

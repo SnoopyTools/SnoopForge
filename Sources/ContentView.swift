@@ -1,40 +1,51 @@
 import SwiftUI
 
 struct ContentView: View {
-    @State private var a = 20
-    @State private var b = 22
+    @State private var src = """
+    int go(int a, int b) {
+        return a * b + 7;
+    }
+    """
+    @State private var fname = "go"
+    @State private var a = 6
+    @State private var b = 7
     @State private var result = "—"
-    @State private var winningPath = 0
+    @State private var ok = false
     @State private var report = ""
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Inputs") {
-                    Stepper("a = \(a)", value: $a, in: 0...1000)
-                    Stepper("b = \(b)", value: $b, in: 0...1000)
+                Section("C source") {
+                    TextEditor(text: $src)
+                        .font(.system(.footnote, design: .monospaced))
+                        .frame(minHeight: 150)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                    TextField("function name", text: $fname)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
                 }
 
-                Section("On-device execution") {
+                Section("Call") {
+                    Stepper("a = \(a)", value: $a, in: 0...1000)
+                    Stepper("b = \(b)", value: $b, in: 0...1000)
                     Button {
                         run()
                     } label: {
-                        Label("Run native code on device", systemImage: "cpu")
+                        Label("Compile & run on device", systemImage: "hammer")
                     }
-
                     LabeledContent("Result") {
                         Text(result)
                             .font(.title3.monospacedDigit().bold())
-                            .foregroundStyle(
-                                winningPath > 0 && result == "\(a + b)" ? .green : .primary
-                            )
+                            .foregroundStyle(ok ? .green : .primary)
                     }
                 }
 
                 if !report.isEmpty {
-                    Section("Diagnostic log") {
+                    Section("Log") {
                         Text(report)
-                            .font(.system(.footnote, design: .monospaced))
+                            .font(.system(.caption, design: .monospaced))
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -42,9 +53,9 @@ struct ContentView: View {
 
                 Section {
                     Text("""
-                    Each path is fault-guarded: if it crashes, it's caught and \
-                    logged instead of taking the app down. Tell me which path \
-                    (if any) says "executed OK" and I'll wire the compiler to it.
+                    This compiles the C above into machine code on the phone \
+                    with TinyCC, then calls \(fname)(a, b). No computer, no \
+                    precompiled binary — the code is built and run on device.
                     """)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -55,11 +66,12 @@ struct ContentView: View {
     }
 
     private func run() {
-        var method: Int32 = 0
-        var buf = [CChar](repeating: 0, count: 2048)
-        let r = jit_run_add(Int32(a), Int32(b), &method, &buf, 2048)
+        let lib = Bundle.main.resourcePath ?? ""
+        var okc: Int32 = 0
+        var buf = [CChar](repeating: 0, count: 4096)
+        let r = snoop_compile_run(lib, src, fname, Int32(a), Int32(b), &okc, &buf, 4096)
         result = "\(r)"
-        winningPath = Int(method)
+        ok = okc != 0
         report = String(cString: buf)
     }
 }
