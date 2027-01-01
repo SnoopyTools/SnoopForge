@@ -496,6 +496,10 @@ static int protect_pages(void *ptr, unsigned long length, int mode)
     if (mode == 0 || mode == 3) {
 #ifdef _WIN32
         FlushInstructionCache(GetCurrentProcess(), ptr, length);
+#elif defined(__APPLE__)
+        /* Apple has no linkable __clear_cache; use the OS i-cache flush. */
+        extern void sys_icache_invalidate(void *start, size_t len);
+        sys_icache_invalidate(ptr, length);
 #else
         void __clear_cache(void *beginning, void *end);
         __clear_cache(ptr, (char *)ptr + length);
